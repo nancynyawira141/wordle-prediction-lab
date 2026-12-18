@@ -21,3 +21,7 @@ Monthly weight refit job; calibration chart once ~100 live days exist; add a "ne
 ## 2026-12-17 (late): top 10 + plain-language fixes
 - Nancy asked why the same words (QUASI, RIFLE...) appear in every day's forecast. Answer (now on the page): the model has no day-specific signal; its ranking of unused words moves only when a word is used. Added "What kind of word will it be?" (61% never-used original-list word / 29% newer word / 10% comeback) and a "why the same guesses" card; average overlap with the previous day's top 10 is shown.
 - Headline list, time machine, history and image card now use the top 10 guesses. (Locked Dec 18 forecast already stored its top 20.)
+
+## 2026-12-17 (late): rename + colour pass
+- Renamed to "Nyawy's Wordle Prediction Lab" (owner's request). Repo/URL unchanged.
+- New: confidence dial, colourful KPI tiles, rainbow rank bars, accent colours per card, brighter background.

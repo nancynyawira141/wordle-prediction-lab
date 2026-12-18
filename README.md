@@ -1,4 +1,4 @@
-# Wordle Prediction Lab
+# Nyawy's Wordle Prediction Lab
 
 A public forecasting experiment: before each day's Wordle exists, five models lock a ranked list of guesses.
 Afterwards the lab scores them honestly (where did the real answer rank?) and keeps a permanent record.

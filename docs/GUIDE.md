@@ -1,4 +1,4 @@
-# Wordle Prediction Lab: guide
+# Nyawy's Wordle Prediction Lab: guide
 
 ## The idea in one paragraph
 Wordle's editors pick one answer a day. Can a model do better than luck at guessing it? Every night the lab **locks** a ranked list of guesses for tomorrow, *before* the answer exists in any data it reads. After the day ends it checks where the real answer landed in that list, updates a permanent scoreboard, and starts over. The point is not a magic oracle; it is an honest, growing experiment.

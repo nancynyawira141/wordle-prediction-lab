@@ -55,6 +55,20 @@ function countdown() {
   const t = new Date(), az = new Date(t.getTime() - 7 * 3600e3), nx = Date.UTC(az.getUTCFullYear(), az.getUTCMonth(), az.getUTCDate() + 1, 7, 0, 0), s = Math.max(0, Math.floor((nx - t) / 1000));
   return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
+function gauge(level, word) {
+  const cols = ['#e0605a', '#ff9f6b', '#e0c552', '#9ad06b', '#4fd8a8'], cx = 110, cy = 104, r = 84, P = a => [cx + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)];
+  const arcs = cols.map((c, i) => { const a0 = 180 + i * 36 + 1.5, a1 = 180 + (i + 1) * 36 - 1.5, p0 = P(a0), p1 = P(a1); return `<path d="M${p0[0]},${p0[1]} A${r},${r} 0 0 1 ${p1[0]},${p1[1]}" stroke="${c}" stroke-width="18" fill="none" opacity="${i <= level ? 1 : .28}"/>`; }).join('');
+  const na = 180 + level * 36 + 18, nx = cx + (r - 20) * Math.cos(na * Math.PI / 180), ny = cy + (r - 20) * Math.sin(na * Math.PI / 180);
+  return `<svg viewBox="0 0 220 128" class="gauge">${arcs}<line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="8" fill="#fff"/><circle cx="${cx}" cy="${cy}" r="3.5" fill="#12151a"/>
+   <text x="14" y="124" font-size="10" fill="#e0605a">unsure</text><text x="206" y="124" font-size="10" text-anchor="end" fill="#4fd8a8">confident</text></svg>`;
+}
+const RC = ['#e0c552', '#c2c84e', '#9ad06b', '#6fb868', '#4fd8a8', '#4fd0c8', '#58b8e8', '#6aa6ff', '#8d98ff', '#a98bff'];
+function kpiHtml() {
+  const T = S.tomorrow; if (!T) return '';
+  const bt = S.backtest && S.backtest.metrics_oos && S.backtest.metrics_oos.combined, lift = T.top10_mass / (10 / T.pool_size);
+  const k = (c, big, lab, sub) => `<div class="kpi" style="--c:${c}"><b>${big}</b><span>${lab}</span><small>${sub}</small></div>`;
+  return `<div class="kpis">${k('#6aa6ff', fmt(T.pool_size), 'candidate words', 'everything it could be')}${k('#6fb868', fmt(T.unused_in_pool), 'never used', 'fresh words in the pile')}${k('#e0c552', pct(T.top10_mass, 1), 'in its top 10', `${lift.toFixed(0)}× a random 10`)}${k('#ff7eb6', bt ? Math.exp(bt.skill_vs_random).toFixed(1) + '×' : '–', 'better than random', 'replay of 2025 → now')}${k('#a98bff', S.live.days, 'live scores so far', S.live.days ? 'locked in advance' : 'first one arrives Dec 19')}</div>`;
+}
 function forecastHtml() {
   const T = S.tomorrow, Y = S.today; if (!T) return '<div class="card">No forecast has been locked yet.</div>';
   const top = T.top.combined.slice(0, 10), mx = top[0][1];
@@ -64,16 +78,16 @@ function forecastHtml() {
   const conf = ['Very low', 'Low', 'Low–Medium', 'Medium', 'Higher']; const ci = conf.indexOf(T.confidence);
   return `<section id="forecast"><div class="hero">
    <div class="card"><div class="kicker"><i></i>Tomorrow's forecast · locked</div>
-    <h1>${dfull(T.date)}</h1><p class="lead">Puzzle #${fmt(T.number)}. These are the ten best single guesses. Each one is a long shot (see below), because the answer is not decided by anything we can see.</p>
-    <div style="margin-top:10px">${top.map((x, i) => `<div class="pick ${i ? '' : 'first'}"><span class="rk">#${i + 1}</span>${tiles(x[0], i ? 'sm' : '', i ? 'o' : 'o gold')}<div><div class="pbar"><i style="width:${x[1] / mx * 100}%"></i></div><div class="agree">${agree(x[0]) ? 'Also in the top 10 of: ' + agree(x[0]) : 'No other model has it in its top 10'}</div></div><span class="pct">${pct(x[1])}</span></div>`).join('')}</div>
+    <h1 class="rb">${dfull(T.date)}</h1><div class="deco">${['g','y','n','g','y'].map((t,i)=>`<span class="tile ${t}" style="animation:flip .6s ${i*.1}s both,bob 3s ${i*.25}s ease-in-out infinite">${'GUESS'[i]}</span>`).join('')}</div><p class="lead">Puzzle #${fmt(T.number)}. These are the ten best single guesses. Each one is a long shot (see below), because the answer is not decided by anything we can see.</p>
+    <div style="margin-top:10px">${top.map((x, i) => `<div class="pick ${i ? '' : 'first'}"><span class="rk">#${i + 1}</span>${tiles(x[0], i ? 'sm' : '', i ? 'o' : 'o gold')}<div><div class="pbar"><i style="width:${x[1] / mx * 100}%;background:linear-gradient(90deg,${RC[i]}99,${RC[i]})"></i></div><div class="agree">${agree(x[0]) ? 'Also in the top 10 of: ' + agree(x[0]) : 'No other model has it in its top 10'}</div></div><span class="pct">${pct(x[1])}</span></div>`).join('')}</div>
     <div class="lock">🔒<div><b>Locked ${azTime(T.created_at_utc)}</b> using answers through ${dlabel(T.history_through)}. It cannot be changed afterwards: the file is saved once and GitHub's history shows when. <a href="${REPO}/commits/main/data/predictions/${T.date}.json" target="_blank">Check the lock time ↗</a></div></div></div>
    <div class="grid" style="align-content:start">
-    <div class="card"><h3>How sure is the model?</h3><div class="big-n">${T.confidence}</div><div class="meter">${conf.map((_, i) => `<i class="${i <= ci ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="card"><h3>How sure is the model?</h3>${gauge(ci, T.confidence)}<div class="big-n gtxt" style="text-align:center;margin-top:6px">${T.confidence}</div>
      <p class="small mut" style="margin:6px 0 0">It is effectively choosing among about <b style="color:#fff">${fmt(T.effective_candidates)}</b> words (of ${fmt(T.pool_size)} candidates, ${fmt(T.unused_in_pool)} never used). Its top 10 together hold <b style="color:#fff">${pct(T.top10_mass)}</b>. A guess at random would hold ${pct(10 / T.pool_size)}.</p></div>
     <div class="card why"><h3>Why ${w1.word.toUpperCase()}?</h3>${Object.entries(w1.scores).filter(([k]) => k === 'prior' || T.weights[k] > 0).map(([k, v]) => `<div class="row"><span>${names[k]}</span><div class="pbar"><i style="width:${v}%"></i></div><b>${v}</b></div>`).join('')}<p class="small mut" style="margin:6px 0 0">Each score (0–100) says what share of candidate words it beats on that signal.${T.weights.C === 0 ? ' The recent-answer signal currently has weight 0: the backtest found no measurable signal there.' : ''}</p></div>
     <div class="card"><h3>Is your word on the list?</h3><input class="look" id="lk" maxlength="5" placeholder="CRATE"> <span id="lkout" class="small mut" style="margin-left:8px">Type any 5-letter word.</span></div>
    </div></div>
-   ${explainHtml()}
+   ${kpiHtml()}${explainHtml()}
    <div class="grid g3" style="margin-top:16px">
     <div class="card"><h3>Today · ${S.today ? dlabel(S.today.date) : dlabel(S.az_date)}</h3>${Y ? `<div class="pick first" style="border:0;grid-template-columns:auto 1fr auto"><span>${tiles(Y.top.combined[0][0], 'sm', 'o')}</span><span class="small mut">locked top guess</span><b class="pct">${pct(Y.top.combined[0][1])}</b></div><p class="small mut" style="margin:4px 0 0">Locked yesterday. The answer stays hidden here until the day is over, so nothing is spoiled if you have not played yet. <b>Next scoring in <span id="cd">${countdown()}</span></b> (midnight Arizona time).</p>` : `<p class="small mut">No locked forecast for today: the lab started later. The first locked forecast (${S.tomorrow ? dlabel(S.tomorrow.date) : 'soon'}) is scored after midnight Arizona time the day after it is played.</p>`}</div>
     ${S.postmortem ? pmHtml() : '<div class="card"><h3>First review</h3><p class="small mut">After the first locked forecast has been played, a plain-language review of how it did appears here.</p></div>'}
@@ -100,7 +114,7 @@ function keyboardHtml() {
 let tmI = null;
 function machineHtml() {
   const R = S.replay && S.replay.days; if (!R || !R.length) return '';
-  return `<section id="machine"><div class="sect-h"><h2>Time machine</h2><p>Pick any recent day and see what the lab would have guessed, using only what was known two days earlier. Colours are the real Wordle rules.</p></div>
+  return `<section id="machine"><div class="sect-h"><h2>⏳ Time machine</h2><p>Pick any recent day and see what the lab would have guessed, using only what was known two days earlier. Colours are the real Wordle rules.</p></div>
    <div class="card"><div class="tm-ctl"><button class="btn" id="tmprev">◀ Earlier</button><select id="tmsel">${R.map((d, i) => `<option value="${i}">${dlabel(d.date)} · #${d.n}</option>`).reverse().join('')}</select><button class="btn" id="tmnext">Later ▶</button><span class="pill">Replay · not locked in advance</span></div><div id="tmbody"></div></div></section>`;
 }
 function tmFill() {
@@ -116,13 +130,13 @@ function tmFill() {
     <p class="small" style="margin:10px 0 0">Closest of the top 10: <b>${guesses[bi][0].toUpperCase()}</b> (${g} green, ${y} yellow).</p>
     <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="tmshare">Copy emoji card</button><button class="btn" id="tmimg">Download image</button></div><div id="tmmsg" class="small mut" style="margin-top:6px"></div></div>
     <div class="card inner scroll" style="margin-top:12px"><h3>Rank by model</h3><table><tr><th>Model</th><th>Real answer's rank</th></tr>${models}</table></div></div></div>`;
-  $('#tmshare').onclick = () => { const E = { g: '🟩', y: '🟨', n: '⬛' }; const t = `Wordle Prediction Lab · ${dlabel(d.date)} (#${d.n})\n` + fb.map(f => f.map(x => E[x]).join('')).join('\n') + `\n🟩🟩🟩🟩🟩 real answer\nIt ranked #${fmt(rank)} of ${fmt(d.pool)} in our list. (top 10 guesses shown)\n${location.href.split('#')[0]}`; navigator.clipboard.writeText(t).then(() => $('#tmmsg').textContent = 'Copied. Paste it anywhere.', () => $('#tmmsg').textContent = 'Could not copy automatically.'); };
+  $('#tmshare').onclick = () => { const E = { g: '🟩', y: '🟨', n: '⬛' }; const t = `Nyawy's Wordle Prediction Lab · ${dlabel(d.date)} (#${d.n})\n` + fb.map(f => f.map(x => E[x]).join('')).join('\n') + `\n🟩🟩🟩🟩🟩 real answer\nIt ranked #${fmt(rank)} of ${fmt(d.pool)} in our list. (top 10 guesses shown)\n${location.href.split('#')[0]}`; navigator.clipboard.writeText(t).then(() => $('#tmmsg').textContent = 'Copied. Paste it anywhere.', () => $('#tmmsg').textContent = 'Could not copy automatically.'); };
   $('#tmimg').onclick = () => downloadCard(d, guesses, fb, rank);
 }
 function downloadCard(d, guesses, fb, rank) {
   const T = 56, G = 7, W = 760, H = 210 + (guesses.length + 1) * (T + G) + 130, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const bg = x.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#12161b'); bg.addColorStop(1, '#0b0d10'); x.fillStyle = bg; x.fillRect(0, 0, W, H);
-  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = 'bold 40px Georgia, serif'; x.fillText('Wordle Prediction Lab', W / 2, 62);
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = 'bold 40px Georgia, serif'; x.fillText("Nyawy's Wordle Prediction Lab", W / 2, 62);
   x.fillStyle = '#8f9aab'; x.font = '20px Helvetica, Arial, sans-serif'; x.fillText(`${dfull(d.date)} · puzzle #${d.n}`, W / 2, 98);
   x.fillStyle = '#e0c552'; x.font = 'bold 18px Helvetica, Arial, sans-serif'; x.fillText('WHAT THE LAB WOULD HAVE GUESSED vs THE REAL ANSWER', W / 2, 140);
   const col = { g: '#538d4e', y: '#b59f3b', n: '#3a3a3c' }, x0 = (W - (5 * T + 4 * G)) / 2;
@@ -130,12 +144,12 @@ function downloadCard(d, guesses, fb, rank) {
   guesses.forEach(([w], i) => row(w, fb[i], 170 + i * (T + G))); row(d.answer, ['g', 'g', 'g', 'g', 'g'], 170 + guesses.length * (T + G) + 14);
   x.fillStyle = '#eceff4'; x.textAlign = 'center'; x.font = 'bold 24px Helvetica, Arial, sans-serif'; x.fillText(`The real answer ranked #${fmt(rank)} of ${fmt(d.pool)}`, W / 2, H - 70);
   x.fillStyle = '#8f9aab'; x.font = '16px Helvetica, Arial, sans-serif'; x.fillText('Replay with only the information available 2 days earlier. An independent hobby project, not affiliated with the NYT.', W / 2, H - 38);
-  const a = document.createElement('a'); a.download = `wordle-prediction-lab-${d.date}.png`; a.href = c.toDataURL('image/png'); a.click();
+  const a = document.createElement('a'); a.download = `nyawys-wordle-prediction-lab-${d.date}.png`; a.href = c.toDataURL('image/png'); a.click();
 }
 function calendarHtml() {
   const C = S.calendar; if (!C) return '';
   const names = ['Christmas', 'New Year', "Valentine's Day", 'Halloween', 'Thanksgiving'], wE = S.weights.live.joint.E || 0, no = S.next_occasion;
-  return `<section id="calendar"><div class="sect-h"><h2>Does Wordle go festive?</h2><p>Randomness is real, so we tested it: what were the answers on Christmas, New Year and other occasions?</p></div><div class="card">
+  return `<section id="calendar"><div class="sect-h"><h2>🎄 Does Wordle go festive?</h2><p>Randomness is real, so we tested it: what were the answers on Christmas, New Year and other occasions?</p></div><div class="card">
    <div class="scroll"><table><tr><th>Occasion</th><th style="text-align:left">Answers by year</th></tr>${names.filter(n => C.by_occasion[n]).map(n => `<tr><td>${n}</td><td style="text-align:left;white-space:normal">${C.by_occasion[n].map(r => `<span class="chip ${r.themed ? 'th' : ''}" title="${dlabel(r.date)}">${r.date.slice(0, 4)} ${r.answer.toUpperCase()}</span>`).join(' ')}</td></tr>`).join('')}</table></div>
    <p style="margin:12px 0 4px">Across <b>${C.occasion_days}</b> festive days, <b>${C.themed_hits}</b> answers matched our hand-made theme lists; chance alone would give about <b>${C.expected_by_chance}</b>. Christmas answers so far: picky, extra, evoke, share, prism. Not very Christmassy.</p>
    <p class="small mut" style="margin:0">${C.caveat} <b>Current Calendar weight: ${wE}</b> ${wE === 0 ? '(no effect on forecasts)' : ''}. ${no ? `Next festive day: <b>${no.name}</b> on ${dlabel(no.date)} (${no.days} days away).` : ''}</p></div></section>`;
@@ -164,7 +178,7 @@ function metricsTable(M, label) {
 }
 function scoreboardHtml() {
   const bt = S.backtest, lv = S.live;
-  return `<section id="scoreboard"><div class="sect-h"><h2>Scoreboard</h2><p>Where did the real answer rank among all candidates? Lower is better.</p></div>
+  return `<section id="scoreboard"><div class="sect-h"><h2>🏆 Scoreboard</h2><p>Where did the real answer rank among all candidates? Lower is better.</p></div>
   <div class="card"><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><div class="tabs" id="sbtabs"><button data-m="live" class="${mode === 'live' ? 'on' : ''}">Live record (locked forecasts)</button><button data-m="backtest" class="${mode === 'backtest' ? 'on' : ''}">Backtest (replayed history)</button></div></div>
    <div id="sbbody"></div></div>
    <div class="grid g2" style="margin-top:16px"><div class="card"><h3>Skill over time (backtest)</h3><p class="small mut" style="margin:0 0 6px">Running total of how much more probability each model gave the true answer than a random guess would. Rising = learning something real. Flat = nothing beyond chance.</p><div id="chSkill"></div></div>
@@ -195,7 +209,7 @@ function chartsFill() {
   $('#chMonth').innerHTML = `<table><tr><th>Month</th><th>Days</th><th>Exact</th><th>Top 10</th><th>Avg rank</th><th>vs random</th></tr>${Object.keys(by).reverse().map(k => { const v = by[k]; return `<tr><td>${k}</td><td>${v.length}</td><td>${pct(v.filter(d => d.ranks.combined === 1).length / v.length, 0)}</td><td>${pct(v.filter(d => d.ranks.combined <= 10).length / v.length, 0)}</td><td>${fmt(Math.round(v.reduce((s, d) => s + d.ranks.combined, 0) / v.length))}</td><td>${Math.exp(v.reduce((s, d) => s + d.lp.combined - d.lp.random, 0) / v.length).toFixed(1)}×</td></tr>`; }).join('')}</table>`;
 }
 function historyHtml() {
-  return `<section id="history"><div class="sect-h"><h2>Prediction history</h2><p>Every forecast the lab has locked, next to what actually happened.</p></div><div class="card">
+  return `<section id="history"><div class="sect-h"><h2>📜 Prediction history</h2><p>Every forecast the lab has locked, next to what actually happened.</p></div><div class="card">
    <div class="tabs" id="hbtabs" style="margin-bottom:10px"><button data-m="live" class="${hmode === 'live' ? 'on' : ''}">Live (locked in advance)</button><button data-m="backtest" class="${hmode === 'backtest' ? 'on' : ''}">Replayed (last 40 days, not live)</button></div><div id="hbody" class="scroll"></div></div></section>`;
 }
 function fillHistory() {
@@ -214,12 +228,12 @@ function modelsHtml() {
     ['Pattern', 'pattern', 'Looks for habits in the run of answers: overlap with the last three answers, repeating a first or last letter, and whether harder or easier words fall on certain weekdays.'],
     ['Repeat', 'repeat', 'The base layer. Estimates how likely a word that was already an answer is to come back, from the actual repeat rate in the past year, and spreads the rest over words never used.'],
     ['Combined', 'combined', `Repeat + a weighted blend of the three evidence models (Historical ×${w.A}, Language ×${w.B}, Pattern ×${w.C}). The weights are fit on past data only (${dlabel(S.weights.live.fit_from)} → ${dlabel(S.weights.live.fit_to)}) and re-fit monthly.`]];
-  return `<section id="models"><div class="sect-h"><h2>The models</h2><p>Five forecasters compete. Two plain baselines keep them honest.</p></div><div class="grid g3">
+  return `<section id="models"><div class="sect-h"><h2>🧪 The models</h2><p>Five forecasters compete. Two plain baselines keep them honest.</p></div><div class="grid g3">
   ${cards.map(c => `<div class="card mcard"><h4 style="color:${COL[c[1]]}">${c[0]}</h4><p>${c[2]}</p></div>`).join('')}
   <div class="card mcard"><h4 style="color:${COL.unused}">Baselines</h4><p><b>Random guess:</b> every candidate equally likely.<br><b>Unused words:</b> equal chance for every word never used before. A model has to beat <i>this</i> to claim it learned anything.</p></div></div></section>`;
 }
 function howHtml() {
-  return `<section id="how"><div class="sect-h"><h2>How the experiment stays honest</h2></div><div class="grid g2">
+  return `<section id="how"><div class="sect-h"><h2>🔒 How the experiment stays honest</h2></div><div class="grid g2">
    <div class="card"><h3>Every night, just after midnight Arizona time</h3><ol class="steps" style="padding:0;margin:0"><li><span>Read <b>yesterday's</b> answer from the public puzzle feed. Never today's, never tomorrow's.</span></li><li><span>Score yesterday's locked forecast: where did the real answer rank?</span></li><li><span>Lock a new forecast for <b>tomorrow</b>, using answers through yesterday. A forecast already on file is never overwritten.</span></li><li><span>Rebuild this page. GitHub's commit history timestamps every lock.</span></li></ol></div>
    <div class="card"><h3>Ground rules</h3><ul class="clean"><li>The whole probability list is saved, not just the top guess, so we can ask <i>why</i> the answer ranked #17.</li><li>Replayed (backtest) results and live results are always shown separately.</li><li>Models never see the answer they are scored on, and have a 2-day information gap, like the real job.</li><li>Settings are re-fit only monthly, on past days, and a review never changes them on its own.</li><li>Some answers are new words outside our candidate list. Those count as misses.</li><li>Wordle's editors can change how they pick words at any time. If skill falls to zero, we will say so.</li></ul></div></div>
    <div class="note" style="margin-top:16px"><b>Reality check.</b> Wordle answers are chosen by human editors, so a big edge is unlikely. The interesting result is <i>how much</i> better than chance this can get, and whether it holds up. A "worse than random" week is a valid outcome and will be shown here too.</div></section>`;
@@ -229,6 +243,7 @@ function howHtml() {
 async function init() {
   S = await (await fetch('data/state.json?t=' + Date.now())).json();
   $('#app').innerHTML = `<div id="tip" class="tip"></div>` + forecastHtml() + keyboardHtml() + machineHtml() + scoreboardHtml() + historyHtml() + calendarHtml() + modelsHtml() + howHtml();
+  const PAL = ['#6fb868', '#e0c552', '#6aa6ff', '#ff7eb6', '#a98bff', '#ff9f6b', '#4fd0c8']; $$('.card').forEach((c, i) => c.style.setProperty('--ac', PAL[i % PAL.length]));
   fillScoreboard(); chartsFill(); fillHistory();
   if (S.replay && S.replay.days.length) { tmFill(); $('#tmprev').onclick = () => { tmI--; tmFill(); }; $('#tmnext').onclick = () => { tmI++; tmFill(); }; $('#tmsel').onchange = e => { tmI = +e.target.value; tmFill(); }; }
   const lk = $('#lk'); if (lk) lk.oninput = () => {
