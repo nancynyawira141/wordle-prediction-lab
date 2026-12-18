@@ -1,0 +1,53 @@
+{
+ "live": {
+  "single": {
+   "A": 0.5,
+   "B": 0.75,
+   "C": 0
+  },
+  "joint": {
+   "A": 0.25,
+   "B": 0.75,
+   "C": 0
+  },
+  "fit_loglik_per_day": -7.213583871180541,
+  "fit_baseline_loglik_per_day": -7.258688433548136,
+  "fit_days": 729,
+  "fit_from": "2024-12-17",
+  "fit_to": "2026-12-16",
+  "refit_on": "2026-12-17"
+ },
+ "backtest": {
+  "single": {
+   "A": 0.25,
+   "B": 1.0,
+   "C": 0
+  },
+  "joint": {
+   "A": 0.25,
+   "B": 1.0,
+   "C": 0
+  },
+  "fit_loglik_per_day": -7.347959094243686,
+  "fit_baseline_loglik_per_day": -7.376967950679691,
+  "fit_days": 945,
+  "fit_from": "2022-06-01",
+  "fit_to": "2024-12-31"
+ },
+ "version": "1.0",
+ "history": [
+  {
+   "date": "2026-12-17",
+   "joint": {
+    "A": 0.25,
+    "B": 0.75,
+    "C": 0
+   },
+   "single": {
+    "A": 0.5,
+    "B": 0.75,
+    "C": 0
+   }
+  }
+ ]
+}
