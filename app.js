@@ -65,7 +65,7 @@ function forecastHtml() {
   return `<section id="forecast"><div class="hero">
    <div class="card"><div class="kicker"><i></i>Tomorrow's forecast · locked</div>
     <h1>${dfull(T.date)}</h1><p class="lead">Puzzle #${fmt(T.number)}. Five best guesses, each with the model's probability. Nobody, including the model, knows the answer yet.</p>
-    <div style="margin-top:10px">${top.map((x, i) => `<div class="pick ${i ? '' : 'first'}"><span class="rk">#${i + 1}</span>${tiles(x[0], i ? 'sm' : '', i ? 'n' : 'g')}<div><div class="pbar"><i style="width:${x[1] / mx * 100}%"></i></div><div class="agree">${agree(x[0]) ? 'Also in the top 10 of: ' + agree(x[0]) : 'Only the Combined model ranks this in its top 5'}</div></div><span class="pct">${pct(x[1])}</span></div>`).join('')}</div>
+    <div style="margin-top:10px">${top.map((x, i) => `<div class="pick ${i ? '' : 'first'}"><span class="rk">#${i + 1}</span>${tiles(x[0], i ? 'sm' : '', i ? 'o' : 'o gold')}<div><div class="pbar"><i style="width:${x[1] / mx * 100}%"></i></div><div class="agree">${agree(x[0]) ? 'Also in the top 10 of: ' + agree(x[0]) : 'Only the Combined model ranks this in its top 5'}</div></div><span class="pct">${pct(x[1])}</span></div>`).join('')}</div>
     <div class="lock">🔒<div><b>Locked ${azTime(T.created_at_utc)}</b> using answers through ${dlabel(T.history_through)}. It cannot be changed afterwards: the file is saved once and GitHub's history shows when. <a href="${REPO}/commits/main/data/predictions/${T.date}.json" target="_blank">Check the lock time ↗</a></div></div></div>
    <div class="grid" style="align-content:start">
     <div class="card"><h3>How sure is the model?</h3><div class="big-n">${T.confidence}</div><div class="meter">${conf.map((_, i) => `<i class="${i <= ci ? 'on' : ''}"></i>`).join('')}</div>
@@ -74,10 +74,70 @@ function forecastHtml() {
     <div class="card"><h3>Is your word on the list?</h3><input class="look" id="lk" maxlength="5" placeholder="CRATE"> <span id="lkout" class="small mut" style="margin-left:8px">Type any 5-letter word.</span></div>
    </div></div>
    <div class="grid g3" style="margin-top:16px">
-    <div class="card"><h3>Today · ${S.today ? dlabel(S.today.date) : dlabel(S.az_date)}</h3>${Y ? `<div class="pick first" style="border:0;grid-template-columns:auto 1fr auto"><span>${tiles(Y.top.combined[0][0], 'sm', 'g')}</span><span class="small mut">locked top guess</span><b class="pct">${pct(Y.top.combined[0][1])}</b></div><p class="small mut" style="margin:4px 0 0">Locked yesterday. The answer stays hidden here until the day is over, so nothing is spoiled if you have not played yet. <b>Next scoring in <span id="cd">${countdown()}</span></b> (midnight Arizona time).</p>` : `<p class="small mut">No locked forecast for today: the lab started later. The first locked forecast (${S.tomorrow ? dlabel(S.tomorrow.date) : 'soon'}) is scored after midnight Arizona time the day after it is played.</p>`}</div>
+    <div class="card"><h3>Today · ${S.today ? dlabel(S.today.date) : dlabel(S.az_date)}</h3>${Y ? `<div class="pick first" style="border:0;grid-template-columns:auto 1fr auto"><span>${tiles(Y.top.combined[0][0], 'sm', 'o')}</span><span class="small mut">locked top guess</span><b class="pct">${pct(Y.top.combined[0][1])}</b></div><p class="small mut" style="margin:4px 0 0">Locked yesterday. The answer stays hidden here until the day is over, so nothing is spoiled if you have not played yet. <b>Next scoring in <span id="cd">${countdown()}</span></b> (midnight Arizona time).</p>` : `<p class="small mut">No locked forecast for today: the lab started later. The first locked forecast (${S.tomorrow ? dlabel(S.tomorrow.date) : 'soon'}) is scored after midnight Arizona time the day after it is played.</p>`}</div>
     ${S.postmortem ? pmHtml() : '<div class="card"><h3>First review</h3><p class="small mut">After the first locked forecast has been played, a plain-language review of how it did appears here.</p></div>'}
     <div class="card"><h3>Status</h3><p class="small" style="margin:0">Updated ${azTime(S.generated_at)}.<br>${fmt(S.puzzles_known)} past answers known (through ${dlabel(S.history_through)}).<br>Live record: <b>${S.live.days}</b> scored forecast${S.live.days === 1 ? '' : 's'}.<br>Model version ${S.version}.</p></div>
    </div></section>`;
+}
+/* ---------------------------------------------------------------- Wordle feedback, keyboard, time machine */
+function feedback(g, a) {
+  const res = Array(5).fill('n'), cnt = {};
+  for (let i = 0; i < 5; i++) if (g[i] === a[i]) res[i] = 'g'; else cnt[a[i]] = (cnt[a[i]] || 0) + 1;
+  for (let i = 0; i < 5; i++) if (res[i] !== 'g' && cnt[g[i]] > 0) { res[i] = 'y'; cnt[g[i]]--; }
+  return res;
+}
+const fbTiles = (w, a, cls = '') => { const f = feedback(w, a); return `<span class="tiles ${cls}">${[...w.toUpperCase()].map((c, i) => `<span class="tile ${f[i]}" style="animation-delay:${i * .12}s">${c}</span>`).join('')}</span>`; };
+function keyboardHtml() {
+  const Lt = S.letters; if (!Lt) return '';
+  const mx = Math.max(...Lt.any), rows = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+  const key = c => { const v = Lt.any[c.charCodeAt(0) - 97], f = v / mx; return `<span class="key" style="background:rgba(83,141,78,${.12 + .88 * f});border-color:rgba(111,184,104,${.25 + .6 * f})" title="${c.toUpperCase()}: in ${pct(v, 0)} of the model's probability-weighted answers"><b>${c.toUpperCase()}</b><i>${Math.round(v * 100)}%</i></span>`; };
+  const pos = Lt.pos.map(r => r.map((v, i) => [i, v]).sort((a, b) => b[1] - a[1]).slice(0, 3));
+  return `<div class="grid g2" style="margin-top:16px"><div class="card"><h3>Which letters look likeliest tomorrow?</h3><p class="small mut" style="margin:0 0 8px">Brighter key = the letter appears in more of the model's probability-weighted guesses (percent = chance it is somewhere in the word).</p><div class="kb">${rows.map(r => `<div>${[...r].map(key).join('')}</div>`).join('')}</div></div>
+   <div class="card"><h3>Letter by letter</h3><p class="small mut" style="margin:0 0 8px">The single most likely letter in each position, with the runners-up. This is not a word, just the model's consensus.</p>
+   <div class="cons">${pos.map(p => `<div><span class="tile o ${p[0][1] > .12 ? 'gold' : ''}">${String.fromCharCode(97 + p[0][0]).toUpperCase()}</span><b>${pct(p[0][1], 0)}</b><small>${p.slice(1).map(x => String.fromCharCode(97 + x[0]).toUpperCase() + ' ' + pct(x[1], 0)).join(' · ')}</small></div>`).join('')}</div></div></div>`;
+}
+let tmI = null;
+function machineHtml() {
+  const R = S.replay && S.replay.days; if (!R || !R.length) return '';
+  return `<section id="machine"><div class="sect-h"><h2>Time machine</h2><p>Pick any recent day and see what the lab would have guessed, using only what was known two days earlier. Colours are the real Wordle rules.</p></div>
+   <div class="card"><div class="tm-ctl"><button class="btn" id="tmprev">◀ Earlier</button><select id="tmsel">${R.map((d, i) => `<option value="${i}">${dlabel(d.date)} · #${d.n}</option>`).reverse().join('')}</select><button class="btn" id="tmnext">Later ▶</button><span class="pill">Replay · not locked in advance</span></div><div id="tmbody"></div></div></section>`;
+}
+function tmFill() {
+  const R = S.replay.days; if (tmI == null) tmI = R.length - 1; tmI = Math.max(0, Math.min(R.length - 1, tmI)); const d = R[tmI]; $('#tmsel').value = tmI;
+  const rank = Math.round(d.ranks.combined), guesses = d.top.slice(0, 6);
+  const fb = guesses.map(([w]) => feedback(w, d.answer)); const score = f => f.filter(x => x === 'g').length * 2 + f.filter(x => x === 'y').length;
+  const bi = fb.map(score).indexOf(Math.max(...fb.map(score))), bf = fb[bi], g = bf.filter(x => x === 'g').length, y = bf.filter(x => x === 'y').length;
+  const verdict = d.in_pool ? (rank === 1 ? ['g', '🟢 Exact hit'] : rank <= 10 ? ['y', '🟡 Top 10'] : rank <= 100 ? ['y', '🟠 Top 100'] : ['r', '🔴 Miss']) : ['', '⚪ A word outside our list'];
+  const models = [...S.models, ...S.baselines].map(m => `<tr><td>${L(m)}</td><td>#${fmt(Math.round(d.ranks[m]))}</td></tr>`).join('');
+  $('#tmbody').innerHTML = `<div class="tm"><div class="board">${guesses.map(([w, p], i) => `<div class="brow">${fbTiles(w, d.answer, 'big')}<span class="bp"><b>#${i + 1}</b> ${pct(p, 1)}</span></div>`).join('')}<div class="brow ans">${tiles(d.answer, 'big', 'g')}<span class="bp"><b>Real answer</b></span></div></div>
+   <div><div class="card inner"><div class="pill ${verdict[0]}" style="font-size:14px">${verdict[1]}</div><p style="margin:10px 0 4px;font-size:17px">The real answer, <b>${d.answer.toUpperCase()}</b>, ranked <b>#${fmt(rank)}</b> of ${fmt(d.pool)} candidates.</p>
+    <p class="small mut" style="margin:0">The model had given it ${pct(d.prob, 3)}. It knew answers only through ${dlabel(d.history_through)}.${d.occasion ? ' Festive day: ' + d.occasion + '.' : ''}</p>
+    <p class="small" style="margin:10px 0 0">Closest of the top 6: <b>${guesses[bi][0].toUpperCase()}</b> (${g} green, ${y} yellow).</p>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="tmshare">Copy emoji card</button><button class="btn" id="tmimg">Download image</button></div><div id="tmmsg" class="small mut" style="margin-top:6px"></div></div>
+    <div class="card inner scroll" style="margin-top:12px"><h3>Rank by model</h3><table><tr><th>Model</th><th>Real answer's rank</th></tr>${models}</table></div></div></div>`;
+  $('#tmshare').onclick = () => { const E = { g: '🟩', y: '🟨', n: '⬛' }; const t = `Wordle Prediction Lab · ${dlabel(d.date)} (#${d.n})\n` + fb.map(f => f.map(x => E[x]).join('')).join('\n') + `\n🟩🟩🟩🟩🟩 real answer\nIt ranked #${fmt(rank)} of ${fmt(d.pool)} in our list.\n${location.href.split('#')[0]}`; navigator.clipboard.writeText(t).then(() => $('#tmmsg').textContent = 'Copied. Paste it anywhere.', () => $('#tmmsg').textContent = 'Could not copy automatically.'); };
+  $('#tmimg').onclick = () => downloadCard(d, guesses, fb, rank);
+}
+function downloadCard(d, guesses, fb, rank) {
+  const T = 66, G = 8, W = 760, H = 210 + 7 * (T + G) + 130, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const bg = x.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#12161b'); bg.addColorStop(1, '#0b0d10'); x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = 'bold 40px Georgia, serif'; x.fillText('Wordle Prediction Lab', W / 2, 62);
+  x.fillStyle = '#8f9aab'; x.font = '20px Helvetica, Arial, sans-serif'; x.fillText(`${dfull(d.date)} · puzzle #${d.n}`, W / 2, 98);
+  x.fillStyle = '#e0c552'; x.font = 'bold 18px Helvetica, Arial, sans-serif'; x.fillText('WHAT THE LAB WOULD HAVE GUESSED vs THE REAL ANSWER', W / 2, 140);
+  const col = { g: '#538d4e', y: '#b59f3b', n: '#3a3a3c' }, x0 = (W - (5 * T + 4 * G)) / 2;
+  const row = (w, f, y) => { [...w.toUpperCase()].forEach((ch, i) => { x.fillStyle = col[f[i]]; x.beginPath(); x.roundRect(x0 + i * (T + G), y, T, T, 8); x.fill(); x.fillStyle = '#fff'; x.font = 'bold 34px Helvetica, Arial, sans-serif'; x.textAlign = 'center'; x.fillText(ch, x0 + i * (T + G) + T / 2, y + T / 2 + 12); }); };
+  guesses.forEach(([w], i) => row(w, fb[i], 170 + i * (T + G))); row(d.answer, ['g', 'g', 'g', 'g', 'g'], 170 + 6 * (T + G) + 14);
+  x.fillStyle = '#eceff4'; x.textAlign = 'center'; x.font = 'bold 24px Helvetica, Arial, sans-serif'; x.fillText(`The real answer ranked #${fmt(rank)} of ${fmt(d.pool)}`, W / 2, H - 70);
+  x.fillStyle = '#8f9aab'; x.font = '16px Helvetica, Arial, sans-serif'; x.fillText('Replay with only the information available 2 days earlier. An independent hobby project, not affiliated with the NYT.', W / 2, H - 38);
+  const a = document.createElement('a'); a.download = `wordle-prediction-lab-${d.date}.png`; a.href = c.toDataURL('image/png'); a.click();
+}
+function calendarHtml() {
+  const C = S.calendar; if (!C) return '';
+  const names = ['Christmas', 'New Year', "Valentine's Day", 'Halloween', 'Thanksgiving'], wE = S.weights.live.joint.E || 0, no = S.next_occasion;
+  return `<section id="calendar"><div class="sect-h"><h2>Does Wordle go festive?</h2><p>Randomness is real, so we tested it: what were the answers on Christmas, New Year and other occasions?</p></div><div class="card">
+   <div class="scroll"><table><tr><th>Occasion</th><th style="text-align:left">Answers by year</th></tr>${names.filter(n => C.by_occasion[n]).map(n => `<tr><td>${n}</td><td style="text-align:left;white-space:normal">${C.by_occasion[n].map(r => `<span class="chip ${r.themed ? 'th' : ''}" title="${dlabel(r.date)}">${r.date.slice(0, 4)} ${r.answer.toUpperCase()}</span>`).join(' ')}</td></tr>`).join('')}</table></div>
+   <p style="margin:12px 0 4px">Across <b>${C.occasion_days}</b> festive days, <b>${C.themed_hits}</b> answers matched our hand-made theme lists; chance alone would give about <b>${C.expected_by_chance}</b>. Christmas answers so far: picky, extra, evoke, share, prism. Not very Christmassy.</p>
+   <p class="small mut" style="margin:0">${C.caveat} <b>Current Calendar weight: ${wE}</b> ${wE === 0 ? '(no effect on forecasts)' : ''}. ${no ? `Next festive day: <b>${no.name}</b> on ${dlabel(no.date)} (${no.days} days away).` : ''}</p></div></section>`;
 }
 function pmHtml() {
   const p = S.postmortem; return `<div class="card"><h3>Review · ${dlabel(p.date)}</h3><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">${tiles(p.answer, 'sm', 'g')}<span>${rankBadge(p.rank, p.pool, p.in_pool)}</span><span class="small mut">model gave it ${pct(p.prob)}</span></div><ul class="clean small" style="color:#c3cad6">${p.points.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
@@ -154,8 +214,9 @@ function howHtml() {
 /* ---------------------------------------------------------------- init */
 async function init() {
   S = await (await fetch('data/state.json?t=' + Date.now())).json();
-  $('#app').innerHTML = `<div id="tip" class="tip"></div>` + forecastHtml() + scoreboardHtml() + historyHtml() + modelsHtml() + howHtml();
+  $('#app').innerHTML = `<div id="tip" class="tip"></div>` + forecastHtml() + keyboardHtml() + machineHtml() + scoreboardHtml() + historyHtml() + calendarHtml() + modelsHtml() + howHtml();
   fillScoreboard(); chartsFill(); fillHistory();
+  if (S.replay && S.replay.days.length) { tmFill(); $('#tmprev').onclick = () => { tmI--; tmFill(); }; $('#tmnext').onclick = () => { tmI++; tmFill(); }; $('#tmsel').onchange = e => { tmI = +e.target.value; tmFill(); }; }
   const lk = $('#lk'); if (lk) lk.oninput = () => {
     const w = lk.value.toLowerCase().replace(/[^a-z]/g, ''), o = $('#lkout'), Lk = S.lookup; lk.value = w.toUpperCase(); if (w.length < 5) { o.textContent = 'Type any 5-letter word.'; return; }
     const i = Lk.words.indexOf(w), used = Lk.used.includes(w);

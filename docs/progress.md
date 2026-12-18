@@ -12,3 +12,8 @@
 
 ## Open ideas
 Monthly weight refit job; calibration chart once ~100 live days exist; add a "new word" candidate list beyond the top 8,000; alert if the feed breaks.
+
+## 2026-12-17 (later): v1.1
+- Calendar check added: 98 festive days in the history, 2 answers matched my hand-made theme lists (chance ~0.35). Lists were written after seeing some holiday answers, so the test flatters the idea. Calendar signal fitted weight 0 on 2022-2024 (47 festive days) so it does not change forecasts yet. Christmas answers 2021-25: picky, extra, evoke, share, prism.
+- Time machine: replay of the last 45 days (information cutoff 2 days before each date), Wordle-coloured board, emoji card, downloadable image. Backdated demo for Dec 17 (answer read once at the owner's request): real answer ranked #5,705 of 8,001 = a miss. The nightly job still only reads yesterday's answer.
+- New visuals: letter heat keyboard, letter-by-letter consensus, Wordle-style board. Model version 1.1 (the already-locked Dec 18 forecast stays v1.0).

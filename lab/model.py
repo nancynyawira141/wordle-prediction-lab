@@ -17,9 +17,10 @@ Design (plain language):
 """
 import csv, datetime as dt, json, math, pathlib
 import numpy as np
+import calendar_words as CAL
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-VERSION = "1.0"
+VERSION = "1.1"
 TOPK_FREQ = 8000          # candidate pool = original list + this many most common words + past answers
 HALF_LIFE = 300.0         # days: how fast old answers fade in the learned patterns
 TRAIN_DAYS = 700          # only the most recent answers are used for the learned patterns
@@ -160,7 +161,11 @@ def forecast(W, hist, target_date):
         if sel.sum() >= 12:
             c = c + ratio_term(W.fbin[tr_idx][sel], tw[sel], W.fbin[cp], 10, 1.5 * st)[W.fbin[cp]] - ratio_term(W.fbin[ti], tww, W.fbin[cp], 10, st)[W.fbin[cp]]
         sA[cidx], sB[cidx], sC[cidx] = a, b, c
-    return dict(pool=pool, n=n, logD=logD, A=sA, B=sB, C=sC, rate=rate, out_rate=out_rate, used=used_p, nu=nu, n_used_pool=nuse, r_orig=r_orig, r_new=r_new_in)
+    # ---- E Calendar: on festive days, a small hand-made list of themed words
+    sE = np.zeros(n); occ = CAL.occasion(target_date)
+    if occ:
+        sE = np.array([1.0 if W.words[i] in occ[1] else 0.0 for i in pool])
+    return dict(pool=pool, n=n, logD=logD, A=sA, B=sB, C=sC, E=sE, occasion=occ[0] if occ else None, rate=rate, out_rate=out_rate, used=used_p, nu=nu, n_used_pool=nuse, r_orig=r_orig, r_new=r_new_in)
 
 
 def logprob(prior, terms, weights):
@@ -171,13 +176,13 @@ def logprob(prior, terms, weights):
 def model_logprobs(F, weights):
     """Per-model normalised log-probabilities over the pool (before the out-of-pool share)."""
     A, B, C, D = F["A"], F["B"], F["C"], F["logD"]
-    n = F["n"]; single, joint = weights["single"], weights["joint"]
+    E = F.get("E", np.zeros(F["n"])); n = F["n"]; single, joint = weights["single"], weights["joint"]
     out = {
         "historical": logprob(D, [A], [single["A"]]),
         "language": logprob(D, [B], [single["B"]]),
         "pattern": logprob(D, [C], [single["C"]]),
         "repeat": logprob(D, [], []),
-        "combined": logprob(D, [A, B, C], [joint["A"], joint["B"], joint["C"]]),
+        "combined": logprob(D, [A, B, C, E], [joint["A"], joint["B"], joint["C"], joint.get("E", 0)]),
         "random": np.full(n, -math.log(n)),
     }
     pu = np.where(F["used"], math.log(EPS_USED / max(F["n_used_pool"], 1)), 0.0)
@@ -208,5 +213,14 @@ def fit_weights(days):
                 s = score(wa, wb, wc)
                 if best is None or s > best[0]: best = (s, wa, wb, wc)
     base = score(0, 0, 0)
-    return {"single": single, "joint": {"A": best[1], "B": best[2], "C": best[3]},
+    # Calendar: only festive days are affected, so fit it on those alone; adopt it only if it clearly helps (> 1 nat total)
+    cal = [d for d in ds if d.get("E") is not None and d["E"].any()]
+    wE, gain = 0.0, 0.0
+    for g in [0.5, 1.0, 1.5, 2.0, 3.0]:
+        tot = 0.0
+        for d in cal:
+            s0 = d["prior"] + best[1] * d["A"] + best[2] * d["B"] + best[3] * d["C"]; s1 = s0 + g * d["E"]
+            tot += (s1[d["a"]] - lse(s1)) - (s0[d["a"]] - lse(s0))
+        if tot > gain and tot > 1.0: wE, gain = g, tot
+    return {"single": single, "joint": {"A": best[1], "B": best[2], "C": best[3], "E": wE}, "calendar_days": len(cal), "calendar_gain_nats": round(float(gain), 3),
             "fit_loglik_per_day": best[0], "fit_baseline_loglik_per_day": base, "fit_days": len(ds)}

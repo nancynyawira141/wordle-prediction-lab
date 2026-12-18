@@ -39,3 +39,17 @@ tr.best td{background:rgba(83,141,78,.10)}tr.base td{color:var(--mut)}.scroll{ov
 ul.clean{margin:6px 0;padding-left:18px}ul.clean li{margin:5px 0}
 .note{background:rgba(181,159,59,.10);border:1px solid rgba(181,159,59,.4);border-radius:12px;padding:10px 14px;font-size:13.5px;color:#efe3b0}
 footer{max-width:1240px;margin:20px auto;padding:20px 24px 40px;color:var(--mut);font-size:12px;text-align:center;border-top:1px solid var(--line)}
+
+.brand b{font-family:Georgia,"Karnak","Times New Roman",serif;font-size:24px;font-weight:700;letter-spacing:-.01em}
+.top{border-bottom:2px solid #2a2e35}
+.tile.o{background:transparent;border:2px solid #565758;box-shadow:none;color:#fff}.tile.o.gold{border-color:var(--yb);color:var(--yb)}
+.tiles.big .tile{width:52px;height:52px;font-size:28px;border-radius:6px}
+.tile.o.big{border-width:2px}
+.btn{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font:inherit;font-size:13.5px;cursor:pointer}.btn:hover{border-color:var(--yb)}
+select{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font:inherit;font-size:13.5px}
+.tm-ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.tm{display:grid;grid-template-columns:auto 1fr;gap:26px;align-items:start}@media(max-width:860px){.tm{grid-template-columns:1fr}}
+.board{display:grid;gap:7px}.brow{display:flex;align-items:center;gap:14px}.brow .bp{color:var(--mut);font-size:13px;min-width:90px}.brow .bp b{color:#fff}.brow.ans{margin-top:10px;padding-top:12px;border-top:1px dashed var(--line)}
+.card.inner{background:#12151a;padding:16px}
+.kb{display:grid;gap:7px;justify-items:center}.kb>div{display:flex;gap:6px}.key{width:46px;height:56px;border-radius:7px;border:1px solid;display:grid;place-items:center;align-content:center;cursor:default}.key b{font-size:17px;line-height:1}.key i{font-style:normal;font-size:10.5px;color:#d7e6d4;margin-top:2px}
+.cons{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;text-align:center}.cons .tile{width:100%;height:56px;font-size:28px;display:grid;margin:0 auto 4px}.cons b{display:block;font-size:15px}.cons small{display:block;color:var(--mut);font-size:11px;line-height:1.3}
+.chip{display:inline-block;padding:2px 9px;border-radius:7px;font-size:12.5px;margin:2px;background:var(--panel2);border:1px solid var(--line);color:#c3cad6}.chip.th{border-color:var(--gb);color:var(--gb);font-weight:700}

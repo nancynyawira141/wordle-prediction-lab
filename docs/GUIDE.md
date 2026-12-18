@@ -10,6 +10,8 @@ Wordle's editors pick one answer a day. Can a model do better than luck at guess
 | **Today** | Yesterday's locked top guess. The answer is deliberately hidden until the day is over, so nothing is spoiled. |
 | **Review** | After each scored day: where the answer ranked, what the model preferred and why, which model did best. |
 | **Scoreboard** | Exact-hit, Top-3/5/10/20 rates, average rank of the real answer, and "× better than random", for 5 models + 2 baselines. Two tabs: **Live** (locked in advance) and **Backtest** (replayed, labelled). |
+| **Time machine** | Pick a recent day, see the guesses coloured like Wordle against the real answer, copy an emoji card or download an image. Replay only. |
+| **Calendar** | Whether Christmas, New Year etc. get themed answers (so far: no). |
 | **Charts** | Skill over time, where the answer lands, rolling hit rate, month-by-month table. |
 | **History** | Every locked forecast next to the real answer. |
 

@@ -13,6 +13,7 @@ import datetime as dt, gzip, hashlib, json, math, pathlib, sys, time, urllib.req
 import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import model as M
+import calendar_words as CAL
 
 ROOT = M.ROOT; DATA = ROOT / "data"; PRED = DATA / "predictions"
 AZ = dt.timezone(dt.timedelta(hours=-7)); LAUNCH = dt.date(2021, 6, 19)
@@ -74,7 +75,7 @@ def collect_days(W, hist, start_i, verbose=True):
         wi = W.idx[tgt["answer"]]; pos = np.searchsorted(F["pool"], wi)
         a = int(pos) if pos < F["n"] and F["pool"][pos] == wi else -1
         days.append(dict(i=i, d=tgt["d"], answer=tgt["answer"], a=a, n=F["n"], out=F["out_rate"], prior=F["logD"].astype(np.float32),
-                         A=F["A"].astype(np.float32), B=F["B"].astype(np.float32), C=F["C"].astype(np.float32), used=F["used"], nu=F["nu"], nused=F["n_used_pool"]))
+                         A=F["A"].astype(np.float32), B=F["B"].astype(np.float32), C=F["C"].astype(np.float32), E=F["E"].astype(np.float32), used=F["used"], nu=F["nu"], nused=F["n_used_pool"]))
         if verbose and (i - start_i) % 200 == 0: print(f"  backtest day {i - start_i}/{len(hist) - start_i}  {time.time() - t0:.0f}s", flush=True)
     return days
 
@@ -82,7 +83,7 @@ def collect_days(W, hist, start_i, verbose=True):
 def records_from(W, days, weights):
     recs = []
     for d in days:
-        F = dict(n=d["n"], logD=d["prior"].astype(float), A=d["A"].astype(float), B=d["B"].astype(float), C=d["C"].astype(float), used=d["used"], nu=d["nu"], n_used_pool=d["nused"])
+        F = dict(n=d["n"], logD=d["prior"].astype(float), A=d["A"].astype(float), B=d["B"].astype(float), C=d["C"].astype(float), E=d["E"].astype(float), used=d["used"], nu=d["nu"], n_used_pool=d["nused"])
         lps = M.model_logprobs(F, weights); ev = evaluate(lps, d["a"], d["n"], d["out"], W.V)
         recs.append({"date": d["d"].isoformat(), "n": puzzle_no(d["d"]), "answer": d["answer"], "pool": d["n"], "in_pool": d["a"] >= 0,
                      "ranks": {m: ev[m][0] for m in ev}, "lp": {m: ev[m][1] for m in ev}, "ties": {m: [int(ev[m][2]), int(ev[m][3])] for m in ev}})
@@ -94,15 +95,16 @@ def cmd_backtest():
     W = M.World(hist)
     print("history", len(hist), "to", hist[-1]["date"], "vocab", W.V)
     days = collect_days(W, hist, 250)
-    fitd = [dict(prior=d["prior"].astype(float), A=d["A"].astype(float), B=d["B"].astype(float), C=d["C"].astype(float), a=d["a"]) for d in days if FIT_START <= d["d"] <= FIT_END]
+    fitd = [dict(prior=d["prior"].astype(float), A=d["A"].astype(float), B=d["B"].astype(float), C=d["C"].astype(float), E=d["E"].astype(float), a=d["a"]) for d in days if FIT_START <= d["d"] <= FIT_END]
     wbt = M.fit_weights(fitd); wbt.update(fit_from=FIT_START.isoformat(), fit_to=FIT_END.isoformat())
     print("backtest weights", wbt)
     recs = records_from(W, days, wbt)
     oos = [r for r in recs if r["date"] >= OOS_START.isoformat()]
     insample = [r for r in recs if FIT_START.isoformat() <= r["date"] <= FIT_END.isoformat()]
     # live weights: refit on the trailing 730 walk-forward days (all of it is past data)
-    last = days[-1]["d"]; tw = [dict(prior=d["prior"].astype(float), A=d["A"].astype(float), B=d["B"].astype(float), C=d["C"].astype(float), a=d["a"]) for d in days if d["d"] > last - dt.timedelta(days=730)]
+    last = days[-1]["d"]; tw = [dict(prior=d["prior"].astype(float), A=d["A"].astype(float), B=d["B"].astype(float), C=d["C"].astype(float), E=d["E"].astype(float), a=d["a"]) for d in days if d["d"] > last - dt.timedelta(days=730)]
     wl = M.fit_weights(tw); wl.update(fit_from=(last - dt.timedelta(days=729)).isoformat(), fit_to=last.isoformat(), refit_on=az_today().isoformat())
+    jsave(DATA / "calendar.json", calendar_check(hist))
     jsave(DATA / "weights.json", {"live": wl, "backtest": wbt, "version": M.VERSION, "history": [{"date": az_today().isoformat(), "joint": wl["joint"], "single": wl["single"]}]}, indent=1)
     out = {"version": M.VERSION, "built": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "oos_from": OOS_START.isoformat(), "oos_to": oos[-1]["date"],
            "weights": wbt, "metrics_oos": summarize(oos), "metrics_fit_window": summarize(insample), "days": oos,
@@ -148,15 +150,16 @@ def freeze_forecast(W, hist, target, weights, why_top=3):
     conf = "Very low" if top10 < 0.08 else "Low" if top10 < 0.15 else "Low–Medium" if top10 < 0.25 else "Medium" if top10 < 0.4 else "Higher"
     order = np.argsort(-comb)[:why_top]
     contrib = {"A": w["joint"]["A"] * F["A"], "B": w["joint"]["B"] * F["B"], "C": w["joint"]["C"] * F["C"], "prior": F["logD"] - F["logD"].mean()}
+    if w["joint"].get("E", 0) > 0 and F["E"].any(): contrib["E"] = w["joint"]["E"] * F["E"]
     why = []
     for j in order:
         why.append({"word": W.words[pool[j]], "scores": {k: percentile(v, v[j]) for k, v in contrib.items()}})
     meta = {"date": target.isoformat(), "number": puzzle_no(target), "created_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
             "history_through": hist[-1]["date"], "model_version": M.VERSION, "weights": w, "pool_size": F["n"], "unused_in_pool": F["nu"],
             "repeat_rate": round(F["rate"], 4), "out_rate": round(oo, 4), "effective_candidates": round(eff), "top10_mass": round(top10, 4), "confidence": conf,
-            "top": {m: top_list(lps[m], W, pool, oo, 20) for m in ALL}, "why": why}
+            "top": {m: top_list(lps[m], W, pool, oo, 20) for m in ALL}, "why": why, "occasion": F.get("occasion")}
     full = {"pool": [W.words[i] for i in pool], "prior": np.round(F["logD"], 4).tolist(), "A": np.round(F["A"], 3).tolist(), "B": np.round(F["B"], 3).tolist(),
-            "C": np.round(F["C"], 3).tolist(), "used": F["used"].astype(int).tolist(), "vocab_size": W.V}
+            "C": np.round(F["C"], 3).tolist(), "E": np.nonzero(F["E"])[0].tolist(), "occasion": F.get("occasion"), "used": F["used"].astype(int).tolist(), "vocab_size": W.V}
     raw = json.dumps(full, separators=(",", ":")).encode()
     (PRED / "full").mkdir(parents=True, exist_ok=True)
     with gzip.open(PRED / "full" / f"{target.isoformat()}.json.gz", "wb") as g: g.write(raw)
@@ -169,7 +172,8 @@ def score_live(W, hist_all, d, answer, results):
     if not f.exists(): return None
     meta = json.loads(f.read_text()); full = json.loads(gzip.open(PRED / "full" / f"{d.isoformat()}.json.gz").read())
     pool = full["pool"]; n = len(pool)
-    F = dict(n=n, logD=np.array(full["prior"]), A=np.array(full["A"]), B=np.array(full["B"]), C=np.array(full["C"]), used=np.array(full["used"], bool),
+    E = np.zeros(n); E[full.get("E", [])] = 1.0
+    F = dict(n=n, logD=np.array(full["prior"]), A=np.array(full["A"]), B=np.array(full["B"]), C=np.array(full["C"]), E=E, used=np.array(full["used"], bool),
              nu=meta["unused_in_pool"], n_used_pool=n - meta["unused_in_pool"])
     lps = M.model_logprobs(F, meta["weights"]); a = pool.index(answer) if answer in pool else -1
     ev = evaluate(lps, a, n, meta["out_rate"], full["vocab_size"])
@@ -205,6 +209,48 @@ def postmortem(W, rec, hist):
     return out
 
 
+def calendar_check(hist):
+    rows = {}; hits = n = 0
+    for h in hist:
+        o = CAL.occasion(h["d"])
+        if not o: continue
+        n += 1; th = h["answer"] in o[1]; hits += th
+        rows.setdefault(o[0], []).append({"date": h["date"], "answer": h["answer"], "themed": bool(th)})
+    exp = n * float(np.mean([len(ws) for _, _, ws in CAL.OCC])) / 4500
+    return {"occasion_days": n, "themed_hits": int(hits), "expected_by_chance": round(exp, 2), "by_occasion": rows,
+            "caveat": "The theme lists were written by hand after some past holiday answers had already been seen, so this check flatters the idea. The model's Calendar signal stays at weight 0 unless it earns more than 1 nat of extra score on past festive days."}
+
+
+def build_replay(W, hist, n_days=45, extra=None):
+    """What the lab WOULD have forecast for each of the last days (information cutoff 2 days earlier). Not locked in advance."""
+    weights = jload(DATA / "weights.json"); w = weights["backtest"]
+    rows = list(hist) + ([extra] if extra else [])
+    out = []
+    for i in range(len(rows) - n_days, len(rows)):
+        past, tgt = rows[: i - 1], rows[i]
+        F = M.forecast(W, past, tgt["d"]); lps = M.model_logprobs(F, w); pool = F["pool"]; wi = W.idx[tgt["answer"]]; pos = np.searchsorted(pool, wi)
+        a = int(pos) if pos < F["n"] and pool[pos] == wi else -1
+        ev = evaluate(lps, a, F["n"], F["out_rate"], W.V)
+        out.append({"date": tgt["d"].isoformat(), "n": puzzle_no(tgt["d"]), "answer": tgt["answer"], "pool": F["n"], "in_pool": a >= 0, "history_through": past[-1]["date"],
+                    "top": top_list(lps["combined"], W, pool, F["out_rate"], 10), "ranks": {m: ev[m][0] for m in ev},
+                    "prob": round(float(math.exp(ev["combined"][1])), 5), "occasion": F.get("occasion"),
+                    "ties": [int(x) for x in ev["combined"][2:]]})
+    jsave(DATA / "replay.json", {"built": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "weights": w, "days": out, "note": "Replayed with the information available 2 days before each date. These were NOT locked in advance."})
+    return out
+
+
+def cmd_replay():
+    """Manual: python3 lab/lab.py replay [YYYY-MM-DD]  - optional extra day (must be <= today in Arizona) for a backdated demo."""
+    hist_raw = jload(DATA / "history.json"); hist = M.prep_history(hist_raw); W = M.World(hist)
+    extra = None
+    if len(sys.argv) > 2:
+        d = dt.date.fromisoformat(sys.argv[2]); assert d <= az_today() and d == hist[-1]["d"] + dt.timedelta(days=1), "extra day must be the day after the last known answer and not in the future"
+        ans = fetch_answer(d); assert ans, "could not fetch"
+        extra = {"n": puzzle_no(d), "date": d.isoformat(), "answer": ans, "d": d}
+        W = M.World(hist + [extra])
+    out = build_replay(W, hist, extra=extra); print("replay days", len(out), "last", out[-1]["date"])
+
+
 def cmd_daily(today=None):
     today = today or az_today()
     hist_raw = jload(DATA / "history.json", [])
@@ -233,7 +279,19 @@ def cmd_daily(today=None):
     tomorrow = today + dt.timedelta(days=1)
     cutoff = [h for h in hist if h["d"] <= today - dt.timedelta(days=1)]
     freeze_forecast(W, cutoff, tomorrow, weights)
+    build_replay(W, [h for h in hist if h["d"] <= today - dt.timedelta(days=1)])
     build_state(W, hist, today)
+
+
+def next_occ(today):
+    for k in range(1, 70):
+        d = today + dt.timedelta(days=k); o = CAL.occasion(d)
+        if o: return {"name": o[0], "date": d.isoformat(), "days": k}
+    return None
+
+
+def cmd_state():
+    hist = M.prep_history(jload(DATA / "history.json")); build_state(M.World(hist), hist, az_today())
 
 
 def build_state(W, hist, today):
@@ -243,7 +301,7 @@ def build_state(W, hist, today):
         f = PRED / f"{d.isoformat()}.json"; return json.loads(f.read_text()) if f.exists() else None
     def brief(m):
         if not m: return None
-        return {k: m[k] for k in ("date", "number", "created_at_utc", "history_through", "pool_size", "unused_in_pool", "repeat_rate", "effective_candidates", "top10_mass", "confidence", "why", "model_version")} | {"top": {mm: m["top"][mm][:10] for mm in m["top"]}, "weights": m["weights"]["joint"]}
+        return {k: m[k] for k in ("date", "number", "created_at_utc", "history_through", "pool_size", "unused_in_pool", "repeat_rate", "effective_candidates", "top10_mass", "confidence", "why", "model_version")} | {"occasion": m.get("occasion")} | {"top": {mm: m["top"][mm][:10] for mm in m["top"]}, "weights": m["weights"]["joint"]}
     tm = get(tomorrow); lookup = None
     if tm:
         full = json.loads(gzip.open(PRED / "full" / f"{tomorrow.isoformat()}.json.gz").read()); wj = tm["weights"]["joint"]
@@ -251,12 +309,20 @@ def build_state(W, hist, today):
         o = np.argsort(-lp); lookup = {"words": [full["pool"][j] for j in o[:1500]], "p": [round(float(np.exp(lp[j]) * (1 - tm["out_rate"])), 6) for j in o[:1500]],
                                        "pool": len(full["pool"]), "used": {full["pool"][j]: 1 for j in range(len(full["pool"])) if full["used"][j]}}
         lookup["used"] = [w for w in lookup["used"]]
+    letters = None
+    if tm:
+        pw = np.exp(lp) * (1 - tm["out_rate"]); pw = pw / pw.sum(); pool = full["pool"]
+        let = np.zeros(26); pos = np.zeros((5, 26))
+        for wd, pr in zip(pool, pw):
+            for k, c in enumerate(wd): pos[k, M.A2I[c]] += pr
+            for c in set(wd): let[M.A2I[c]] += pr
+        letters = {"any": [round(float(x), 4) for x in let], "pos": [[round(float(x), 4) for x in r] for r in pos]}
     live = summarize(results)
     pm = postmortem(W, results[-1], [dict(h) for h in hist]) if results else None
     recent = results[-60:][::-1]
     state = {"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "az_date": today.isoformat(), "version": M.VERSION,
              "labels": M.LABEL, "models": M.MODELS, "baselines": M.BASELINES,
-             "today": brief(get(today)), "tomorrow": brief(tm), "lookup": lookup,
+             "today": brief(get(today)), "tomorrow": brief(tm), "lookup": lookup, "letters": letters, "next_occasion": next_occ(today), "calendar": jload(DATA / "calendar.json"), "replay": jload(DATA / "replay.json"),
              "live": {"days": len(results), "metrics": live, "recent": recent, "since": results[0]["date"] if results else None},
              "postmortem": pm, "weights": weights, "history_through": hist[-1]["date"], "puzzles_known": len(hist),
              "backtest": {k: bt[k] for k in ("oos_from", "oos_to", "metrics_oos", "pool_note", "outside_pool_share_oos", "weights", "version")} if bt else None,
@@ -265,4 +331,4 @@ def build_state(W, hist, today):
 
 
 if __name__ == "__main__":
-    {"backtest": cmd_backtest, "daily": cmd_daily}[sys.argv[1]]()
+    {"backtest": cmd_backtest, "daily": cmd_daily, "replay": cmd_replay, "state": cmd_state}[sys.argv[1]]()
