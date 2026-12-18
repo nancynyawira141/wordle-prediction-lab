@@ -9,12 +9,19 @@
    "A": 0.25,
    "B": 0.75,
    "C": 0,
-   "E": 2.0
+   "E": 2.0,
+   "A_o": 0.25,
+   "B_o": 0.75,
+   "C_o": 0,
+   "A_n": 1.0,
+   "B_n": 2.0,
+   "C_n": 0
   },
+  "class_split_loglik_per_day": -7.173745896351808,
   "calendar_days": 36,
-  "calendar_gain_nats": 1.266,
-  "fit_loglik_per_day": -7.213583871180541,
-  "fit_baseline_loglik_per_day": -7.258688433548136,
+  "calendar_gain_nats": 1.285,
+  "fit_loglik_per_day": -7.181019615148576,
+  "fit_baseline_loglik_per_day": -7.225614226153758,
   "fit_days": 729,
   "fit_from": "2024-12-17",
   "fit_to": "2026-12-16",
@@ -30,17 +37,24 @@
    "A": 0.25,
    "B": 1.0,
    "C": 0,
-   "E": 0.0
+   "E": 0.0,
+   "A_o": 0.25,
+   "B_o": 1.0,
+   "C_o": 0,
+   "A_n": 0.25,
+   "B_n": 1.0,
+   "C_n": 0
   },
+  "class_split_loglik_per_day": -7.355667932138277,
   "calendar_days": 47,
   "calendar_gain_nats": 0.0,
-  "fit_loglik_per_day": -7.347959094243686,
-  "fit_baseline_loglik_per_day": -7.376967950679691,
+  "fit_loglik_per_day": -7.355667932138277,
+  "fit_baseline_loglik_per_day": -7.3844981910989045,
   "fit_days": 945,
   "fit_from": "2022-06-01",
   "fit_to": "2024-12-31"
  },
- "version": "1.1",
+ "version": "1.2",
  "history": [
   {
    "date": "2026-12-17",
@@ -48,7 +62,13 @@
     "A": 0.25,
     "B": 0.75,
     "C": 0,
-    "E": 2.0
+    "E": 2.0,
+    "A_o": 0.25,
+    "B_o": 0.75,
+    "C_o": 0,
+    "A_n": 1.0,
+    "B_n": 2.0,
+    "C_n": 0
    },
    "single": {
     "A": 0.5,

@@ -20,7 +20,7 @@ import numpy as np
 import calendar_words as CAL
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-VERSION = "1.1"
+VERSION = "1.2"
 TOPK_FREQ = 8000          # candidate pool = original list + this many most common words + past answers
 HALF_LIFE = 300.0         # days: how fast old answers fade in the learned patterns
 TRAIN_DAYS = 700          # only the most recent answers are used for the learned patterns
@@ -77,8 +77,8 @@ def ratio_term(train_bin, train_w, pool_bin, nbins, strength=25.0):
     return np.log(np.maximum(pa, 1e-12) / np.maximum(pc, 1e-12)).clip(-3, 3)
 
 
-AGE_EDGES = [365, 730, 1095, 1460, 1825]      # days since a word was last an answer
-RATE_HALF_LIFE = 60.0                         # days: how fast "where answers come from" fades
+FIRST_EDGES = [100, 200, 300, 600, 1000]      # puzzle number on which a word was FIRST an answer (repeats come from the earliest puzzles)
+RATE_HALF_LIFE = 30.0                         # days: how fast "where answers come from" fades
 
 
 def forecast(W, hist, target_date):
@@ -89,14 +89,14 @@ def forecast(W, hist, target_date):
     pool = np.where(pool_mask)[0]; n = len(pool)
     cutoff = past[-1]["d"]
     # ---- bookkeeping: first use, last use, class of every past answer (used / original list / newer word)
-    first_seen, last_seen = {}, {}
+    first_seen, last_seen, first_num, uses = {}, {}, {}, {}
     cls_all, gap_all = [], []
     for r in past:
         w = r["answer"]
-        if w in first_seen: cls_all.append("used"); gap_all.append((r["d"] - last_seen[w]).days)
+        if w in first_seen: cls_all.append("used"); gap_all.append(first_num[w])
         else:
-            first_seen[w] = r["d"]; cls_all.append("orig" if W.orig[W.idx[w]] else "new"); gap_all.append(None)
-        last_seen[w] = r["d"]
+            first_seen[w] = r["d"]; first_num[w] = r["n"]; cls_all.append("orig" if W.orig[W.idx[w]] else "new"); gap_all.append(None)
+        last_seen[w] = r["d"]; uses[w] = uses.get(w, 0) + 1
     # ---- Repeat / unused prior: where do answers come from lately? (exponentially fading counts)
     rec = past[-365:]; rc = cls_all[-365:]
     wt = np.array([0.5 ** ((cutoff - r["d"]).days / RATE_HALF_LIFE) for r in rec]); tot = wt.sum() + 1.5
@@ -111,16 +111,16 @@ def forecast(W, hist, target_date):
     m_used, m_orig, m_new = used_p, (~used_p) & orig_p, (~used_p) & (~orig_p)
     nu = int((~used_p).sum()); nuse = int(used_p.sum())
     logD = np.empty(n)
-    # repeats: a word is only likely to return after a long rest; learn the rest-length habit from past repeats
-    age_p = np.array([(target_date - last_seen[W.words[i]]).days if used[i] else 0 for i in pool])
-    bk = lambda a: np.searchsorted(AGE_EDGES, a)
-    rep_gaps = np.array([g for g in gap_all if g is not None])
+    # repeats: learn WHICH old words come back (so far: almost only words from the earliest puzzles, each at most once)
+    fn_p = np.array([first_num[W.words[i]] if used[i] else 0 for i in pool]); uses_p = np.array([uses[W.words[i]] if used[i] else 0 for i in pool])
+    bk = lambda a: np.searchsorted(FIRST_EDGES, a)
+    rep_first = np.array([g for g in gap_all if g is not None])
     if m_used.any():
-        pb = np.bincount(bk(age_p[m_used]), minlength=6) / m_used.sum()
-        ab = np.bincount(bk(rep_gaps), minlength=6) + 0.3 if len(rep_gaps) else np.full(6, 1.0)
+        pb = np.bincount(bk(fn_p[m_used]), minlength=6) / m_used.sum()
+        ab = np.bincount(bk(rep_first), minlength=6) + 0.3 if len(rep_first) else np.full(6, 1.0)
         ab = ab / ab.sum(); ratio = np.log(ab / np.maximum(pb, 1e-6)).clip(-6, 3)
-        used_term = ratio[bk(age_p)]
-        w_ = np.exp(used_term[m_used]); w_ = w_ / w_.sum()
+        w_ = np.exp(ratio[bk(fn_p)]) * np.where(uses_p >= 2, 0.02, 1.0)           # a word already used twice almost never returns
+        w_ = w_[m_used]; w_ = w_ / w_.sum()
         logD[m_used] = math.log(max(r_used, 1e-9)) + np.log(np.maximum(w_, 1e-12))
     for mask, r in ((m_orig, r_orig), (m_new, r_new_in)):
         logD[mask] = math.log(max(r, 1e-9) / max(int(mask.sum()), 1))
@@ -165,12 +165,21 @@ def forecast(W, hist, target_date):
     sE = np.zeros(n); occ = CAL.occasion(target_date)
     if occ:
         sE = np.array([1.0 if W.words[i] in occ[1] else 0.0 for i in pool])
-    return dict(pool=pool, n=n, logD=logD, A=sA, B=sB, C=sC, E=sE, occasion=occ[0] if occ else None, rate=rate, out_rate=out_rate, used=used_p, nu=nu, n_used_pool=nuse, r_orig=r_orig, r_new=r_new_in)
+    clsv = np.where(m_orig, 0, np.where(m_new, 1, -1))
+    return dict(pool=pool, n=n, logD=logD, cls=clsv, A=sA, B=sB, C=sC, E=sE, occasion=occ[0] if occ else None, rate=rate, out_rate=out_rate, used=used_p, nu=nu, n_used_pool=nuse, r_orig=r_orig, r_new=r_new_in)
 
 
-def logprob(prior, terms, weights):
-    s = prior + sum(w * t for w, t in zip(weights, terms))
+def logprob(prior, terms, weights, cls=None):
+    """weights may be numbers, or (orig-word weight, new-word weight) pairs."""
+    s = prior.copy()
+    for w, t in zip(weights, terms):
+        if isinstance(w, tuple): s = s + np.where(cls == 1, w[1], w[0]) * t
+        else: s = s + w * t
     return s - lse(s)
+
+
+def pair(j, k):
+    return (j.get(k + "_o", j[k]), j.get(k + "_n", j[k]))
 
 
 def model_logprobs(F, weights):
@@ -182,7 +191,7 @@ def model_logprobs(F, weights):
         "language": logprob(D, [B], [single["B"]]),
         "pattern": logprob(D, [C], [single["C"]]),
         "repeat": logprob(D, [], []),
-        "combined": logprob(D, [A, B, C, E], [joint["A"], joint["B"], joint["C"], joint.get("E", 0)]),
+        "combined": logprob(D, [A, B, C, E], [pair(joint, "A"), pair(joint, "B"), pair(joint, "C"), joint.get("E", 0)], F.get("cls")),
         "random": np.full(n, -math.log(n)),
     }
     pu = np.where(F["used"], math.log(EPS_USED / max(F["n_used_pool"], 1)), 0.0)
@@ -213,6 +222,22 @@ def fit_weights(days):
                 s = score(wa, wb, wc)
                 if best is None or s > best[0]: best = (s, wa, wb, wc)
     base = score(0, 0, 0)
+    # class-specific refinement: separate weights for original-list words (_o) and newer words (_n), by coordinate ascent
+    par = {"A_o": best[1], "B_o": best[2], "C_o": best[3], "A_n": best[1], "B_n": best[2], "C_n": best[3]}
+    def score2(p):
+        tot = 0.0
+        for d in ds:
+            c = d.get("cls")
+            if c is None: return -1e9
+            s = d["prior"] + np.where(c == 1, p["A_n"], p["A_o"]) * d["A"] + np.where(c == 1, p["B_n"], p["B_o"]) * d["B"] + np.where(c == 1, p["C_n"], p["C_o"]) * d["C"]
+            tot += s[d["a"]] - lse(s)
+        return tot / len(ds)
+    cur = score2(par)
+    for _ in range(2):
+        for k in list(par):
+            for g in [0, .25, .5, .75, 1.0, 1.5, 2.0]:
+                t = dict(par); t[k] = g; sc = score2(t)
+                if sc > cur + 1e-5: par, cur = t, sc
     # Calendar: only festive days are affected, so fit it on those alone; adopt it only if it clearly helps (> 1 nat total)
     cal = [d for d in ds if d.get("E") is not None and d["E"].any()]
     wE, gain = 0.0, 0.0
@@ -222,5 +247,5 @@ def fit_weights(days):
             s0 = d["prior"] + best[1] * d["A"] + best[2] * d["B"] + best[3] * d["C"]; s1 = s0 + g * d["E"]
             tot += (s1[d["a"]] - lse(s1)) - (s0[d["a"]] - lse(s0))
         if tot > gain and tot > 1.0: wE, gain = g, tot
-    return {"single": single, "joint": {"A": best[1], "B": best[2], "C": best[3], "E": wE}, "calendar_days": len(cal), "calendar_gain_nats": round(float(gain), 3),
+    return {"single": single, "joint": {"A": best[1], "B": best[2], "C": best[3], "E": wE, **par}, "class_split_loglik_per_day": cur, "calendar_days": len(cal), "calendar_gain_nats": round(float(gain), 3),
             "fit_loglik_per_day": best[0], "fit_baseline_loglik_per_day": base, "fit_days": len(ds)}

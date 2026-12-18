@@ -181,6 +181,7 @@ function scoreboardHtml() {
   return `<section id="scoreboard"><div class="sect-h"><h2>🏆 Scoreboard</h2><p>Where did the real answer rank among all candidates? Lower is better.</p></div>
   <div class="card"><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><div class="tabs" id="sbtabs"><button data-m="live" class="${mode === 'live' ? 'on' : ''}">Live record (locked forecasts)</button><button data-m="backtest" class="${mode === 'backtest' ? 'on' : ''}">Backtest (replayed history)</button></div></div>
    <div id="sbbody"></div></div>
+   <div class="card" style="margin-top:16px"><h3>Can it tell the KIND of word? (the part with real skill)</h3><div id="kindbody"></div></div>
    <div class="grid g2" style="margin-top:16px"><div class="card"><h3>Skill over time (backtest)</h3><p class="small mut" style="margin:0 0 6px">Running total of how much more probability each model gave the true answer than a random guess would. Rising = learning something real. Flat = nothing beyond chance.</p><div id="chSkill"></div></div>
    <div class="card"><h3>Where the real answer lands (backtest)</h3><p class="small mut" style="margin:0 0 6px">Share of days the true answer ranked in each band, for the Combined model vs. a random guess.</p><div id="chRank"></div></div></div>
    <div class="grid g2" style="margin-top:16px"><div class="card"><h3>Top-10 hit rate, rolling 90 days (backtest)</h3><div id="chRoll"></div></div>
@@ -194,6 +195,13 @@ function fillScoreboard() {
     const b = S.backtest; body.innerHTML = `<div class="note" style="margin-bottom:10px"><b>Replay, not live.</b> We re-ran the same models for every day from ${dlabel(b.oos_from)} to ${dlabel(b.oos_to)}, each time allowing only data from before that day (and a 2-day gap, like the real job). Model settings were tuned only on 2022–2024, so these ${fmt(S.backtest_days.length)} days were never seen during tuning. It is still an after-the-fact test, so expect the live record to look a little less rosy.</div>` + metricsTable(b.metrics_oos) + `<p class="small mut" style="margin:8px 0 0">${b.pool_note}. On ${pct(b.outside_pool_share_oos, 1)} of days the answer was a new word outside that list: no model can get those.</p>`;
   }
   $$('#sbtabs button').forEach(x => x.onclick = () => { mode = x.dataset.m; $$('#sbtabs button').forEach(y => y.classList.toggle('on', y === x)); fillScoreboard(); });
+}
+function kindFill() {
+  const row = (lab, k) => k ? `<tr><td>${lab}</td><td>${fmt(k.days)}</td><td>${k.logloss.toFixed(3)}</td><td>${k.logloss_baseline.toFixed(3)}</td><td><b style="color:${k.logloss < k.logloss_baseline ? 'var(--gb)' : 'var(--red)'}">${((1 - k.logloss / k.logloss_baseline) * 100).toFixed(0)}%</b></td></tr>` : '';
+  const b = S.backtest && S.backtest.kind_oos, lv = S.live.kind;
+  $('#kindbody').innerHTML = `<p class="small mut" style="margin:0 0 8px">Every day the model also states how likely the answer is to be (1) a never-used word from the original list, (2) a newer word, or (3) a comeback. We score that like a weather forecast (log-loss: lower is better) against a plain baseline, "just use the last year's average mix".</p>
+   <table><tr><th>Period</th><th>Days</th><th>Our log-loss</th><th>Baseline</th><th>Better by</th></tr>${row('Replay (2025 → now)', b)}${row('Live (locked in advance)', lv)}</table>
+   <p class="small mut" style="margin:8px 0 0">${b ? `In the replay, ${pct(b.actual_share.orig, 0)} of answers were original-list words, ${pct(b.actual_share.new, 0)} newer words and ${pct(b.actual_share.used, 0)} comebacks. ` : ''}${lv ? '' : 'Live numbers appear after the first scored day. '}A small edge here is normal: the mix shifts slowly, so a good guess is "about the same as lately, a bit more new words each month".</p>`;
 }
 function chartsFill() {
   const D = S.backtest_days; if (!D.length) return;
@@ -226,7 +234,7 @@ function modelsHtml() {
     ['Historical', 'historical', 'Learns what past answers look like: which letters in which positions, how many vowels, double letters. Recent years count more than old ones.'],
     ['Language', 'language', 'Looks only at how common a word is in everyday English. The editor tends to pick words people know.'],
     ['Pattern', 'pattern', 'Looks for habits in the run of answers: overlap with the last three answers, repeating a first or last letter, and whether harder or easier words fall on certain weekdays.'],
-    ['Repeat', 'repeat', 'The base layer. Estimates how likely a word that was already an answer is to come back, from the actual repeat rate in the past year, and spreads the rest over words never used.'],
+    ['Repeat', 'repeat', 'The base layer. Splits the odds between never-used original words, newer words and comebacks using the last month or so of answers. For comebacks it has learned that only words from the earliest puzzles have returned so far, and none twice.'],
     ['Combined', 'combined', `Repeat + a weighted blend of the three evidence models (Historical ×${w.A}, Language ×${w.B}, Pattern ×${w.C}). The weights are fit on past data only (${dlabel(S.weights.live.fit_from)} → ${dlabel(S.weights.live.fit_to)}) and re-fit monthly.`]];
   return `<section id="models"><div class="sect-h"><h2>🧪 The models</h2><p>Five forecasters compete. Two plain baselines keep them honest.</p></div><div class="grid g3">
   ${cards.map(c => `<div class="card mcard"><h4 style="color:${COL[c[1]]}">${c[0]}</h4><p>${c[2]}</p></div>`).join('')}
@@ -244,7 +252,7 @@ async function init() {
   S = await (await fetch('data/state.json?t=' + Date.now())).json();
   $('#app').innerHTML = `<div id="tip" class="tip"></div>` + forecastHtml() + keyboardHtml() + machineHtml() + scoreboardHtml() + historyHtml() + calendarHtml() + modelsHtml() + howHtml();
   const PAL = ['#6fb868', '#e0c552', '#6aa6ff', '#ff7eb6', '#a98bff', '#ff9f6b', '#4fd0c8']; $$('.card').forEach((c, i) => c.style.setProperty('--ac', PAL[i % PAL.length]));
-  fillScoreboard(); chartsFill(); fillHistory();
+  fillScoreboard(); kindFill(); chartsFill(); fillHistory();
   if (S.replay && S.replay.days.length) { tmFill(); $('#tmprev').onclick = () => { tmI--; tmFill(); }; $('#tmnext').onclick = () => { tmI++; tmFill(); }; $('#tmsel').onchange = e => { tmI = +e.target.value; tmFill(); }; }
   const lk = $('#lk'); if (lk) lk.oninput = () => {
     const w = lk.value.toLowerCase().replace(/[^a-z]/g, ''), o = $('#lkout'), Lk = S.lookup; lk.value = w.toUpperCase(); if (w.length < 5) { o.textContent = 'Type any 5-letter word.'; return; }

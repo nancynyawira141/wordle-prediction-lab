@@ -25,3 +25,12 @@ Monthly weight refit job; calibration chart once ~100 live days exist; add a "ne
 ## 2026-12-17 (late): rename + colour pass
 - Renamed to "Nyawy's Wordle Prediction Lab" (owner's request). Repo/URL unchanged.
 - New: confidence dial, colourful KPI tiles, rainbow rank bars, accent colours per card, brighter background.
+
+## 2026-12-17 (late): model v1.2
+Changes (each tested on past data; see caveats):
+- "Where answers come from" mix now fades with a 30-day half-life (was 60). Class log-loss on 2025-26: 0.563 vs 0.570.
+- Comebacks: eligibility now keyed on the puzzle number of first use (all 33 repeats so far came from the earliest puzzles, mostly #1-#190, each only once); words already used twice are almost never picked.
+- Separate blend weights for original-list vs newer words are fitted, but 2022-24 holds too few newer-word answers, so they equal the global weights for now. Live weights refit on the trailing 730 days.
+- Replay skill vs random: 5.8x -> 6.0x (small). Kind-of-word forecast log-loss 0.466 vs 0.510 for a last-year-average baseline (9% better).
+- Caveat: the comeback rule was designed after seeing the 2026 repeats, so the 2026 part of the replay flatters it.
+- Sandbox test (fake answers, fake date) confirmed daily scoring + locking works end to end; no real network call for future dates.
