@@ -178,7 +178,7 @@ def score_live(W, hist_all, d, answer, results):
     lps = M.model_logprobs(F, meta["weights"]); a = pool.index(answer) if answer in pool else -1
     ev = evaluate(lps, a, n, meta["out_rate"], full["vocab_size"])
     return {"date": d.isoformat(), "n": meta["number"], "answer": answer, "pool": n, "in_pool": a >= 0, "ranks": {m: ev[m][0] for m in ev}, "lp": {m: ev[m][1] for m in ev}, "ties": {m: [int(ev[m][2]), int(ev[m][3])] for m in ev},
-            "locked_at": meta["created_at_utc"], "top5": meta["top"]["combined"][:5]}
+            "locked_at": meta["created_at_utc"], "top5": meta["top"]["combined"][:5], "top10": meta["top"]["combined"][:10]}
 
 
 def postmortem(W, rec, hist):
@@ -302,13 +302,17 @@ def build_state(W, hist, today):
     def brief(m):
         if not m: return None
         return {k: m[k] for k in ("date", "number", "created_at_utc", "history_through", "pool_size", "unused_in_pool", "repeat_rate", "effective_candidates", "top10_mass", "confidence", "why", "model_version")} | {"occasion": m.get("occasion")} | {"top": {mm: m["top"][mm][:10] for mm in m["top"]}, "weights": m["weights"]["joint"]}
-    tm = get(tomorrow); lookup = None
+    tm = get(tomorrow); lookup = None; mix = None
     if tm:
         full = json.loads(gzip.open(PRED / "full" / f"{tomorrow.isoformat()}.json.gz").read()); wj = tm["weights"]["joint"]
         s = np.array(full["prior"]) + wj["A"] * np.array(full["A"]) + wj["B"] * np.array(full["B"]) + wj["C"] * np.array(full["C"]); lp = s - M.lse(s)
         o = np.argsort(-lp); lookup = {"words": [full["pool"][j] for j in o[:1500]], "p": [round(float(np.exp(lp[j]) * (1 - tm["out_rate"])), 6) for j in o[:1500]],
                                        "pool": len(full["pool"]), "used": {full["pool"][j]: 1 for j in range(len(full["pool"])) if full["used"][j]}}
         lookup["used"] = [w for w in lookup["used"]]
+        oi = np.array([bool(W.orig[W.idx[w]]) for w in full["pool"]]); us = np.array(full["used"], bool)
+        pp = np.exp(np.array(full["prior"])); pp = pp / pp.sum() * (1 - tm["out_rate"])
+        mix = {"p": {"orig": float(pp[(~us) & oi].sum()), "new": float(pp[(~us) & ~oi].sum() + tm["out_rate"]), "used": float(pp[us].sum())},
+               "n": {"orig": int(((~us) & oi).sum()), "new": int(((~us) & ~oi).sum()), "used": int(us.sum())}}
     letters = None
     if tm:
         pw = np.exp(lp) * (1 - tm["out_rate"]); pw = pw / pw.sum(); pool = full["pool"]
@@ -322,7 +326,7 @@ def build_state(W, hist, today):
     recent = results[-60:][::-1]
     state = {"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "az_date": today.isoformat(), "version": M.VERSION,
              "labels": M.LABEL, "models": M.MODELS, "baselines": M.BASELINES,
-             "today": brief(get(today)), "tomorrow": brief(tm), "lookup": lookup, "letters": letters, "next_occasion": next_occ(today), "calendar": jload(DATA / "calendar.json"), "replay": jload(DATA / "replay.json"),
+             "today": brief(get(today)), "tomorrow": brief(tm), "lookup": lookup, "letters": letters, "mix": mix, "next_occasion": next_occ(today), "calendar": jload(DATA / "calendar.json"), "replay": jload(DATA / "replay.json"),
              "live": {"days": len(results), "metrics": live, "recent": recent, "since": results[0]["date"] if results else None},
              "postmortem": pm, "weights": weights, "history_through": hist[-1]["date"], "puzzles_known": len(hist),
              "backtest": {k: bt[k] for k in ("oos_from", "oos_to", "metrics_oos", "pool_note", "outside_pool_share_oos", "weights", "version")} if bt else None,

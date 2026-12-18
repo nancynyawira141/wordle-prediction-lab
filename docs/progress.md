@@ -17,3 +17,7 @@ Monthly weight refit job; calibration chart once ~100 live days exist; add a "ne
 - Calendar check added: 98 festive days in the history, 2 answers matched my hand-made theme lists (chance ~0.35). Lists were written after seeing some holiday answers, so the test flatters the idea. Calendar signal fitted weight 0 on 2022-2024 (47 festive days) so it does not change forecasts yet. Christmas answers 2021-25: picky, extra, evoke, share, prism.
 - Time machine: replay of the last 45 days (information cutoff 2 days before each date), Wordle-coloured board, emoji card, downloadable image. Backdated demo for Dec 17 (answer read once at the owner's request): real answer ranked #5,705 of 8,001 = a miss. The nightly job still only reads yesterday's answer.
 - New visuals: letter heat keyboard, letter-by-letter consensus, Wordle-style board. Model version 1.1 (the already-locked Dec 18 forecast stays v1.0).
+
+## 2026-12-17 (late): top 10 + plain-language fixes
+- Nancy asked why the same words (QUASI, RIFLE...) appear in every day's forecast. Answer (now on the page): the model has no day-specific signal; its ranking of unused words moves only when a word is used. Added "What kind of word will it be?" (61% never-used original-list word / 29% newer word / 10% comeback) and a "why the same guesses" card; average overlap with the previous day's top 10 is shown.
+- Headline list, time machine, history and image card now use the top 10 guesses. (Locked Dec 18 forecast already stored its top 20.)
